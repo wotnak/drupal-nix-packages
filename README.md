@@ -1,15 +1,17 @@
 # Drupal and farmOS Nix packages
 
 This directory is a standalone Nix flake for Linux on x86-64 and ARM64.
-Its only flake input is nixpkgs. Run these commands from the flake directory
-with the Nix commands and flakes enabled.
+Its only flake input is nixpkgs. Enable Nix commands and flakes, then run
+these commands from a clean checkout. This repository uses SHA-256 Git
+object IDs. The explicit `path:` prefix lets Nix read the directory even if
+its Git library cannot open the repository.
 
 ```sh
-nix run .#php-drupal -- -v
-nix run .#composer -- --version
-nix run .#php-farmos-dev -- --ri xdebug
-nix build .#frankenphp-drupal
-nix flake check
+nix run path:.#php-drupal -- -v
+nix run path:.#composer -- --version
+nix run path:.#php-farmos-dev -- --ri xdebug
+nix build path:.#frankenphp-drupal
+nix flake check path:.
 ```
 
 | Output | Use |
@@ -29,16 +31,25 @@ CLI, development CLI, FrankenPHP and Composer. They need no Drupal installation.
 
 The [package workflow](.github/workflows/check.yaml) checks both profiles
 on native AMD64 and ARM64 Linux runners for pushes, pull requests and manual
-runs. Run the same checks locally for your architecture with
-`nix flake check --no-update-lock-file --print-build-logs`.
+runs. CI exports the tracked files so that the Nix source excludes Git
+metadata and local build products. To check the staged files locally, run
+
+```sh
+source=$(mktemp -d)
+git checkout-index --all --prefix="$source/"
+nix flake check --no-update-lock-file --print-build-logs "path:$source"
+```
 
 ## Run an existing Drupal project
 
 Run these commands from a Composer project with a `web/` document root.
+The source archive works with Nix versions whose `github:` fetcher expects
+SHA-1 commit IDs.
 
 ```sh
-nix run github:wotnak/drupal-nix-packages#composer -- install
-nix run github:wotnak/drupal-nix-packages#frankenphp-drupal -- php-server --root web --listen 127.0.0.1:8080
+packages=https://github.com/wotnak/drupal-nix-packages/archive/refs/heads/main.tar.gz
+nix run "$packages#composer" -- install
+nix run "$packages#frankenphp-drupal" -- php-server --root web --listen 127.0.0.1:8080
 ```
 
 This starts a local server. Configure Drupal's own settings and database in
@@ -47,9 +58,13 @@ restart the server after changing PHP code.
 
 ## Customize a runtime
 
-Add `inputs.drupalPackages.url = "github:wotnak/drupal-nix-packages";`
-to your flake. In your outputs, use the public constructor with your
+Pin the archive to a full commit ID so it stays available when `main`
+changes. In your flake outputs, use the public constructor with your
 nixpkgs instance `pkgs`.
+
+```nix
+inputs.drupalPackages.url = "https://github.com/wotnak/drupal-nix-packages/archive/30dc1af117e87c77a2018ef42e8333427ecef0a769ef474eca5297cfe77918ae.tar.gz";
+```
 
 ```nix
 let
